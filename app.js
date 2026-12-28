@@ -65,8 +65,8 @@ const BENCHMARKS = {
 
 const PRESET_TITLES = {
   under20: 'Subscriptions up to $20/mo',
-  all8: 'Core 8 AI coding subscriptions ($10–$125/mo)',
-  all9: 'All 9 AI coding subscriptions ($5–$125/mo)',
+  all8: 'Core AI coding subscriptions ($10–$200/mo)',
+  all9: 'All 11 AI coding subscriptions ($5–$200/mo)',
 };
 
 function fmtUsd(val, decimals = 2) {
