@@ -431,7 +431,7 @@ function renderChart(entries) {
             label(ctx) {
               const e = ctx.raw.entry;
               const lines = [
-                `${bm.label}: ${e.effectiveScore.toFixed(2)}  (Coding ${e.codingIndex.toFixed(1)} | AA Intel ${e.intelligenceIndex.toFixed(1)})`,
+                `${bm.label}: ${e.effectiveScore.toFixed(2)}  (Coding ${e.codingIndex.toFixed(1)} | AA Intel ${e.intelligenceIndex != null ? e.intelligenceIndex.toFixed(1) : '—'})`,
                 `Cost/Task:    ${fmtCostPerTask(e.effectiveSubCostPerTaskUsd)} (${e.relativeCost.toFixed(2)}× cheapest)`,
                 `Real $/MTok:  ${fmtPricePerMtok(e.effectiveRealUsdPerMtok)} (API list ${fmtPricePerMtok(e.apiBlendedUsdPerMtok)})`,
                 `Plan Fee:     ${fmtUsd(e.effectiveMonthlyFeeUsd)}/mo · Quota: ${fmtTokens(e.effectiveMonthlyTokensM)} tok (~$${Math.round(e.effectiveMonthlyApiValueUsd)} API)`,
@@ -609,7 +609,7 @@ function renderTable(entries) {
           <td class="num">${fmtPricePerMtok(e.effectiveRealUsdPerMtok)}<span class="sub-val">API ${fmtPricePerMtok(e.apiBlendedUsdPerMtok)}</span></td>
           <td class="num">${fmtCostPerTask(e.effectiveSubCostPerTaskUsd)}<span class="sub-val">API ${fmtCostPerTask(e.aaApiCostPerTaskUsd)}</span></td>
           <td class="num"><strong>${e.relativeCost.toFixed(2)}×</strong></td>
-          <td class="num"><strong>${e.effectiveScore.toFixed(2)}</strong><span class="sub-val">Coding ${e.codingIndex.toFixed(1)} · Intel ${e.intelligenceIndex.toFixed(1)}</span></td>
+          <td class="num"><strong>${e.effectiveScore.toFixed(2)}</strong><span class="sub-val">Coding ${e.codingIndex.toFixed(1)} · Intel ${e.intelligenceIndex != null ? e.intelligenceIndex.toFixed(1) : '—'}</span></td>
           <td>
             <span class="badge ${badgeClass}" title="${escTitle}">
               ${e.status} <span class="conf-tag">(${e.confidence})</span>
