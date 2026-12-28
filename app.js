@@ -2,7 +2,7 @@
 
 const state = {
   data: null,
-  preset: 'all8',    // 'under20' | 'all8' | 'all9'
+  preset: 'under20', // 'under20' | 'all8' | 'all9'
   benchmark: 'codingIndex', // 'codingIndex' | 'intelligenceIndex' | 'frontierCode' | 'terminal' | 'tbScience' | 'automation'
   mode: 'task',      // 'task' | 'mtok'
   labels: 'auto',    // 'auto' | 'frontier' | 'all' | 'none'
@@ -817,7 +817,7 @@ async function init() {
   state.data = await res.json();
   renderFooterMeta();
   bindEvents();
-  applyPreset('all8');
+  applyPreset('under20');
 }
 
 init().catch((err) => {
