@@ -127,8 +127,6 @@ function getActiveEntries() {
     if (!state.selectedPlans.has(e.planId)) return false;
     if (!state.selectedModels.has(e.modelFamily)) return false;
     if (state.measuredOnly && e.status !== 'measured') return false;
-    // In exact friend-chart preset, avoid duplicating DeepSeek on OpenCode Go when Vercel Token Pass is active
-    if (state.preset === 'under20' && !e.inFriendChart) return false;
     return true;
   });
 
