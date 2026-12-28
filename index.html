@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Coding Subscription Pricing &amp; Capability Compare</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <div class="hero-top">
+        <div>
+          <h1>How subscriptions change coding costs</h1>
+          <p class="subtitle" id="presetSubtitle">Subscriptions up to $20/mo</p>
+        </div>
+        <div class="hero-badges">
+          <span class="meta-pill">Artificial Analysis v5.1.1</span>
+          <span class="meta-pill">real-api-pricing · Dec 2026</span>
+        </div>
+      </div>
+      <div class="index-legend">
+        <strong>Coding Index ↑</strong>
+        <span>FrontierCode 40%</span>
+        <span>Terminal 25%</span>
+        <span>TB-Science 15%</span>
+        <span>Automation 15%</span>
+        <span>FrontierPhysics 5%</span>
+      </div>
+    </header>
+
+    <section class="controls-card" aria-label="Filters and Controls">
+      <div class="controls-row controls-primary">
+        <div class="control-group">
+          <span class="control-label">Preset</span>
+          <div class="segmented" id="presetToggle" role="group" aria-label="Plan preset">
+            <button type="button" class="seg-btn active" data-preset="under20">Up to $20/mo (Friend's Chart)</button>
+            <button type="button" class="seg-btn" data-preset="all8">All 8 Plans</button>
+            <button type="button" class="seg-btn" data-preset="all9">All 9 (+ Vercel)</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">X-Axis Mode</span>
+          <div class="segmented" id="modeToggle" role="group" aria-label="X-axis mode">
+            <button type="button" class="seg-btn active" data-mode="task">Cost per task</button>
+            <button type="button" class="seg-btn" data-mode="mtok">Real $/MTok</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Labels</span>
+          <div class="segmented" id="labelToggle" role="group" aria-label="Chart labels">
+            <button type="button" class="seg-btn active" data-labels="auto">Auto</button>
+            <button type="button" class="seg-btn" data-labels="frontier">Frontier</button>
+            <button type="button" class="seg-btn" data-labels="all">All</button>
+            <button type="button" class="seg-btn" data-labels="none">Off</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls-row controls-sliders">
+        <div class="slider-group">
+          <div class="slider-header">
+            <label for="utilSlider" class="control-label">Monthly quota utilization</label>
+            <span class="slider-value" id="utilValue">100%</span>
+          </div>
+          <input type="range" id="utilSlider" min="10" max="100" step="5" value="100" />
+          <div class="slider-hint" id="utilHint">100% utilization = full monthly allowance used (1.00× base effective cost)</div>
+        </div>
+
+        <div class="toggle-group">
+          <label class="check-pill">
+            <input type="checkbox" id="teamAnnualCheck" />
+            <span>Claude Team annual ($100/mo vs $125/mo)</span>
+          </label>
+          <label class="check-pill">
+            <input type="checkbox" id="measuredOnlyCheck" />
+            <span>Measured only</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="filter-block">
+        <div class="filter-header">
+          <span class="control-label">Plans</span>
+          <div class="filter-actions">
+            <button type="button" class="text-btn" id="plansAllBtn">All</button>
+            <button type="button" class="text-btn" id="plansNoneBtn">Clear</button>
+          </div>
+        </div>
+        <div class="pill-list" id="planPills"></div>
+      </div>
+
+      <div class="filter-block">
+        <div class="filter-header">
+          <span class="control-label">Models</span>
+          <div class="filter-actions">
+            <button type="button" class="text-btn" id="modelsAllBtn">All</button>
+            <button type="button" class="text-btn" id="modelsNoneBtn">Clear</button>
+          </div>
+        </div>
+        <div class="pill-list" id="modelPills"></div>
+      </div>
+    </section>
+
+    <section class="chart-card">
+      <div class="chart-toolbar">
+        <div class="chart-legend" id="providerLegend"></div>
+        <div class="chart-meta-right" id="chartStats"></div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="scatterChart"></canvas>
+      </div>
+      <div class="chart-axis-caption" id="xAxisCaption">
+        Cost per task | Cheapest = 1× | Log scale
+      </div>
+
+      <div class="picks-grid" id="picksGrid" aria-label="Top Value Picks"></div>
+    </section>
+
+    <section class="table-card">
+      <div class="table-header">
+        <div>
+          <h2>Comparison Table</h2>
+          <p class="table-sub">Click any column header to sort. Hover status badges for derivation &amp; confidence details.</p>
+        </div>
+        <div class="table-controls">
+          <input type="search" id="tableSearch" placeholder="Filter plan, model, effort…" aria-label="Filter table" />
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table id="compareTable">
+          <thead>
+            <tr>
+              <th data-sort="planName">Plan</th>
+              <th data-sort="modelLabel">Model &amp; Effort</th>
+              <th data-sort="effectiveMonthlyFeeUsd" class="num">Fee</th>
+              <th data-sort="monthlyTokensM" class="num">Allowance</th>
+              <th data-sort="effectiveRealUsdPerMtok" class="num">Real $/MTok</th>
+              <th data-sort="effectiveSubCostPerTaskUsd" class="num">Est. $/Task</th>
+              <th data-sort="relativeCost" class="num">Rel. Cost</th>
+              <th data-sort="codingIndex" class="num">Coding</th>
+              <th data-sort="status">Status</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="notes-card">
+      <details open>
+        <summary>Methodology &amp; Reference Chart Validation</summary>
+        <div class="notes-body">
+          <div class="formula-grid">
+            <div class="formula-box">
+              <h3>Real $/MTok (real-api-pricing)</h3>
+              <code>Real $/MTok = Monthly Fee ÷ (Monthly Tokens in MTok × Utilization)</code>
+              <p>Subscription allowances come from <a href="https://github.com/Fei-Craft/real-api-pricing" target="_blank" rel="noopener">Fei-Craft/real-api-pricing</a> (<code>adopted.csv</code>, Dec 2026), normalized to each provider's coding-agent cache mix (Anthropic 97% cache read / 2.5% cache write / 0.5% output; OpenAI/Standard 97% / 2.5% / 0.5%; Gemini Neon 94% / 5.5% / 0.5%; Gemini Helium 90% / 9.5% / 0.5%).</p>
+            </div>
+            <div class="formula-box">
+              <h3>Cost per Task (Friend's Chart Mode)</h3>
+              <code>Sub $/Task = AA API $/Task × (Real $/MTok ÷ Blended API $/MTok) ÷ Utilization</code>
+              <p>Accounts for both the subscription's effective discount versus API list prices <em>and</em> each model/effort configuration's real token consumption per task on Artificial Analysis v5.1.1. Lowering utilization increases effective per-token and per-task costs proportionally.</p>
+            </div>
+          </div>
+
+          <h3>Validation vs. Reference ≤$20/mo Chart</h3>
+          <ul class="validation-list" id="validationList"></ul>
+        </div>
+      </details>
+    </section>
+
+    <footer class="footer">
+      <span>Data: <a href="https://github.com/Fei-Craft/real-api-pricing" target="_blank" rel="noopener">Fei-Craft/real-api-pricing</a> &amp; <a href="https://artificialanalysis.ai/leaderboards/models" target="_blank" rel="noopener">Artificial Analysis v5.1.1</a></span>
+      <span id="generatedAt"></span>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
