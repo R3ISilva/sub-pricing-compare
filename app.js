@@ -2,24 +2,71 @@
 
 const state = {
   data: null,
-  preset: 'under20', // 'under20' | 'all8' | 'all9'
+  preset: 'all8',    // 'under20' | 'all8' | 'all9'
+  benchmark: 'codingIndex', // 'codingIndex' | 'intelligenceIndex' | 'frontierCode' | 'terminal' | 'tbScience' | 'automation'
   mode: 'task',      // 'task' | 'mtok'
   labels: 'auto',    // 'auto' | 'frontier' | 'all' | 'none'
   utilization: 100,  // 10..100
+  claude2x: false,
   teamAnnual: false,
   measuredOnly: false,
   selectedPlans: new Set(),
   selectedModels: new Set(),
   searchQuery: '',
-  sortKey: 'codingIndex',
+  sortKey: 'effectiveScore',
   sortDir: 'desc',
   chart: null,
 };
 
+const BENCHMARKS = {
+  codingIndex: {
+    label: 'Coding Index',
+    shortLabel: 'Coding',
+    legendHtml:
+      '<strong>Coding Index ↑</strong><span>FrontierCode 40%</span><span>Terminal 25%</span><span>TB-Science 15%</span><span>Automation 15%</span><span>FrontierPhysics 5%</span>',
+    getScore: (e) => e.codingIndex,
+  },
+  intelligenceIndex: {
+    label: 'AA Intelligence Index',
+    shortLabel: 'AA Intel',
+    legendHtml:
+      '<strong>AA Intelligence Index v5.1.1 ↑</strong><span>Artificial Analysis overall composite score across reasoning, coding, math, and knowledge benchmarks</span>',
+    getScore: (e) => e.intelligenceIndex,
+  },
+  frontierCode: {
+    label: 'FrontierCode 2.0',
+    shortLabel: 'FrontierCode',
+    legendHtml:
+      '<strong>FrontierCode 2.0 ↑</strong><span>Artificial Analysis software engineering &amp; complex code generation benchmark</span>',
+    getScore: (e) => e.components?.frontierCode,
+  },
+  terminal: {
+    label: 'Terminal-Bench 4.1 (AA)',
+    shortLabel: 'Terminal',
+    legendHtml:
+      '<strong>Terminal-Bench 4.1 (AA) ↑</strong><span>66-task CLI &amp; agentic terminal benchmark run on Artificial Analysis harness</span>',
+    getScore: (e) => e.components?.terminal,
+  },
+  tbScience: {
+    label: 'TB-Science',
+    shortLabel: 'TB-Science',
+    legendHtml:
+      '<strong>TB-Science ↑</strong><span>Scientific coding &amp; data analysis terminal tasks</span>',
+    getScore: (e) => e.components?.tbScience,
+  },
+  automation: {
+    label: 'AutomationBench',
+    shortLabel: 'Automation',
+    legendHtml:
+      '<strong>AutomationBench ↑</strong><span>End-to-end workflow automation &amp; tool-use reliability benchmark</span>',
+    getScore: (e) => e.components?.automation,
+  },
+};
+
 const PRESET_TITLES = {
   under20: 'Subscriptions up to $20/mo',
-  all8: 'All 8 selected AI coding subscriptions ($10–$125/mo)',
-  all9: 'All 8 selected plans + Vercel Token Pass ($5–$125/mo)',
+  all8: 'Core 8 AI coding subscriptions ($10–$125/mo)',
+  all9: 'All 9 AI coding subscriptions ($5–$125/mo)',
 };
 
 function fmtUsd(val, decimals = 2) {
@@ -52,18 +99,25 @@ function getEffectiveEntry(e) {
   const isTeamAnnual = state.teamAnnual && e.planId === 'claude-team-premium' && e.annualMonthlyFeeUsd;
   const fee = isTeamAnnual ? e.annualMonthlyFeeUsd : e.monthlyFeeUsd;
   const feeScale = fee / e.monthlyFeeUsd;
+  const promoMult = state.claude2x && e.provider === 'Anthropic' ? 2 : 1;
 
-  const effRealMtok = (e.realUsdPerMtok * feeScale) / util;
-  const effSubCpt = (e.subCostPerTaskUsd * feeScale) / util;
-  const tasksPerMo = (fee / effSubCpt); // exact tasks you get at this utilization!
+  const effTokensM = e.monthlyTokensM * promoMult;
+  const effApiValueUsd = e.monthlyApiValueUsd * promoMult;
+  const effRealMtok = (e.realUsdPerMtok * feeScale) / (util * promoMult);
+  const effSubCpt = (e.subCostPerTaskUsd * feeScale) / (util * promoMult);
+  const tasksPerMo = fee / effSubCpt;
   const apiSavingsPct = (1 - effSubCpt / e.aaApiCostPerTaskUsd) * 100;
+  const score = BENCHMARKS[state.benchmark].getScore(e);
 
   return {
     ...e,
     effectiveMonthlyFeeUsd: fee,
+    effectiveMonthlyTokensM: effTokensM,
+    effectiveMonthlyApiValueUsd: effApiValueUsd,
     effectiveRealUsdPerMtok: effRealMtok,
     effectiveSubCostPerTaskUsd: effSubCpt,
     effectiveTasksPerMo: tasksPerMo,
+    effectiveScore: score,
     apiSavingsPct,
   };
 }
@@ -78,7 +132,7 @@ function getActiveEntries() {
     return true;
   });
 
-  const computed = raw.map(getEffectiveEntry);
+  const computed = raw.map(getEffectiveEntry).filter((e) => e.effectiveScore != null && !Number.isNaN(e.effectiveScore));
   if (!computed.length) return [];
 
   const minTask = Math.min(...computed.map((e) => e.effectiveSubCostPerTaskUsd));
@@ -90,14 +144,14 @@ function getActiveEntries() {
     e.xVal = state.mode === 'task' ? e.relativeCost : e.effectiveRealUsdPerMtok;
   }
 
-  // Compute Pareto frontier on active (xVal, codingIndex)
-  const sorted = [...computed].sort((a, b) => a.xVal - b.xVal || b.codingIndex - a.codingIndex);
+  // Compute Pareto frontier on active (xVal, effectiveScore)
+  const sorted = [...computed].sort((a, b) => a.xVal - b.xVal || b.effectiveScore - a.effectiveScore);
   let bestY = -Infinity;
   const frontierIds = new Set();
   for (const item of sorted) {
-    if (item.codingIndex > bestY + 1e-9) {
+    if (item.effectiveScore > bestY + 1e-9) {
       frontierIds.add(item.id);
-      bestY = item.codingIndex;
+      bestY = item.effectiveScore;
     }
   }
   for (const e of computed) {
@@ -135,7 +189,7 @@ const scatterLabelsPlugin = {
           x: pt.x,
           y: pt.y,
           entry: e,
-          priority: (e.isFrontier ? 1000 : 0) + e.codingIndex,
+          priority: (e.isFrontier ? 1000 : 0) + e.effectiveScore,
         });
       });
     });
@@ -269,7 +323,7 @@ function renderChart(entries) {
       label: 'Pareto Frontier',
       isFrontierLine: true,
       type: 'line',
-      data: frontier.map((e) => ({ x: e.xVal, y: e.codingIndex, entry: e })),
+      data: frontier.map((e) => ({ x: e.xVal, y: e.effectiveScore, entry: e })),
       borderColor: '#0e7c55',
       borderWidth: 2,
       borderDash: [4, 4],
@@ -286,7 +340,7 @@ function renderChart(entries) {
     if (!items || !items.length) continue;
     datasets.push({
       label: plan.name,
-      data: items.map((e) => ({ x: e.xVal, y: e.codingIndex, entry: e })),
+      data: items.map((e) => ({ x: e.xVal, y: e.effectiveScore, entry: e })),
       backgroundColor: plan.color,
       borderColor: '#ffffff',
       borderWidth: 1.5,
@@ -298,12 +352,13 @@ function renderChart(entries) {
   }
 
   const isTask = state.mode === 'task';
+  const bm = BENCHMARKS[state.benchmark];
   const xValues = entries.map((e) => e.xVal).filter((v) => v > 0);
-  const yValues = entries.map((e) => e.codingIndex);
+  const yValues = entries.map((e) => e.effectiveScore);
   const minX = xValues.length ? Math.min(...xValues) : 1;
   const maxX = xValues.length ? Math.max(...xValues) : 30;
-  const minY = yValues.length ? Math.floor((Math.min(...yValues) - 3) / 5) * 5 : 30;
-  const maxY = yValues.length ? Math.ceil((Math.max(...yValues) + 3) / 5) * 5 : 70;
+  const minY = yValues.length ? Math.floor((Math.min(...yValues) - 3) / 5) * 5 : 20;
+  const maxY = yValues.length ? Math.ceil((Math.max(...yValues) + 3) / 5) * 5 : 75;
 
   document.getElementById('xAxisCaption').textContent = isTask
     ? `Cost per task | Cheapest = 1× | Log scale (at ${state.utilization}% quota utilization)`
@@ -347,8 +402,8 @@ function renderChart(entries) {
           },
         },
         y: {
-          min: Math.max(25, Math.min(30, minY)),
-          max: Math.max(70, maxY),
+          min: Math.max(0, minY),
+          max: Math.min(100, maxY),
           grid: { color: '#eef2f6' },
           border: { display: false },
           ticks: {
@@ -376,13 +431,14 @@ function renderChart(entries) {
             label(ctx) {
               const e = ctx.raw.entry;
               const lines = [
-                `Coding Index: ${e.codingIndex.toFixed(2)}  (FC ${e.components.frontierCode} | TB ${e.components.terminal} | Sci ${e.components.tbScience})`,
+                `${bm.label}: ${e.effectiveScore.toFixed(2)}  (Coding ${e.codingIndex.toFixed(1)} | AA Intel ${e.intelligenceIndex.toFixed(1)})`,
                 `Cost/Task:    ${fmtCostPerTask(e.effectiveSubCostPerTaskUsd)} (${e.relativeCost.toFixed(2)}× cheapest)`,
                 `Real $/MTok:  ${fmtPricePerMtok(e.effectiveRealUsdPerMtok)} (API list ${fmtPricePerMtok(e.apiBlendedUsdPerMtok)})`,
-                `Plan Fee:     ${fmtUsd(e.effectiveMonthlyFeeUsd)}/mo · Quota: ${fmtTokens(e.monthlyTokensM)} tok (~$${Math.round(e.monthlyApiValueUsd)} API)`,
+                `Plan Fee:     ${fmtUsd(e.effectiveMonthlyFeeUsd)}/mo · Quota: ${fmtTokens(e.effectiveMonthlyTokensM)} tok (~$${Math.round(e.effectiveMonthlyApiValueUsd)} API)`,
                 `vs API List:  ${e.apiSavingsPct >= 0 ? e.apiSavingsPct.toFixed(1) + '% cheaper' : Math.abs(e.apiSavingsPct).toFixed(1) + '% pricier'} at ${state.utilization}% util`,
                 `Status:       ${e.status.toUpperCase()} (${e.confidence} confidence · ${e.dataDate})`,
               ];
+              if (state.claude2x && e.provider === 'Anthropic') lines.push('⚡ Includes Claude 2× promo');
               if (e.isFrontier) lines.unshift('★ On Pareto Frontier');
               return lines;
             },
@@ -416,71 +472,53 @@ function renderChart(entries) {
 
 function renderPicks(entries) {
   const grid = document.getElementById('picksGrid');
+  const bm = BENCHMARKS[state.benchmark];
   const frontier = entries
     .filter((e) => e.isFrontier)
-    .sort((a, b) => a.codingIndex - b.codingIndex);
+    .sort((a, b) => a.effectiveScore - b.effectiveScore);
 
   if (!frontier.length) {
     grid.innerHTML = '<div class="pick-card"><div class="pick-note">Select at least one plan and model to see picks.</div></div>';
     return;
   }
 
-  // Pick Budget (~35–47 CI), Midrange (~47–58 CI), Premium (~60+ CI, best value knee on frontier)
-  const findBestInRange = (lo, hi, fallbackIdx) => {
-    const inRange = frontier.filter((e) => e.codingIndex >= lo && e.codingIndex < hi);
-    if (inRange.length) {
-      // Pick the highest-capability knee in the bracket (or cheapest strong one for Premium)
-      return lo >= 58 ? inRange[0] : inRange[inRange.length - 1];
-    }
-    return frontier[Math.min(fallbackIdx, frontier.length - 1)];
-  };
+  const maxScore = Math.max(...entries.map((e) => e.effectiveScore), 1);
+  const budget = frontier[0];
+  const midrange = frontier[Math.floor((frontier.length - 1) / 2)];
+  const premium = frontier[frontier.length - 1];
 
-  // Match friend's chart semantics cleanly when those exact models are present
-  const budget =
-    frontier.find((e) => e.modelLabel === 'Muse Ember 1.1 (Xhigh)') ||
-    findBestInRange(0, 47, 0);
-  const midrange =
-    frontier.find((e) => e.modelLabel === 'Claude Sonnet 5.6 (Medium)') ||
-    findBestInRange(47, 58, Math.floor(frontier.length / 2));
-  const premium =
-    frontier.find((e) => e.modelLabel === 'Claude Opus 5.6 (Low)') ||
-    findBestInRange(58, 100, frontier.length - 1);
-
-  // Reference comparison for Premium pick: GPT-6.3 Astra (Max) if present, else highest-cost entry
-  const astraMax = entries.find((e) => e.modelLabel === 'GPT-6.3 Astra (Max)');
   const highestCost = [...entries].sort((a, b) => b.effectiveSubCostPerTaskUsd - a.effectiveSubCostPerTaskUsd)[0];
-  const premRef = astraMax || highestCost;
 
   const cards = [
     {
       tier: 'Budget pick',
       item: budget,
       compareTo: midrange,
-      barPct: Math.min(100, (budget.codingIndex / 70) * 100),
+      barPct: Math.min(100, (budget.effectiveScore / maxScore) * 100),
     },
     {
       tier: 'Midrange pick',
       item: midrange,
       compareTo: premium,
-      barPct: Math.min(100, (midrange.codingIndex / 70) * 100),
+      barPct: Math.min(100, (midrange.effectiveScore / maxScore) * 100),
     },
     {
-      tier: 'Premium pick',
+      tier: 'Top capability',
       item: premium,
-      compareTo: premRef,
-      barPct: Math.min(100, (premium.codingIndex / 70) * 100),
+      compareTo: highestCost,
+      barPct: Math.min(100, (premium.effectiveScore / maxScore) * 100),
     },
   ];
 
   grid.innerHTML = cards
     .map(({ tier, item, compareTo, barPct }) => {
-      let ratioNote = `Coding Index ${item.codingIndex.toFixed(1)} · ${item.relativeCost.toFixed(2)}× cheapest`;
+      let ratioNote = `${bm.shortLabel} ${item.effectiveScore.toFixed(1)} · ${item.relativeCost.toFixed(2)}× cheapest`;
       if (compareTo && compareTo.id !== item.id) {
         const mult = compareTo.effectiveSubCostPerTaskUsd / item.effectiveSubCostPerTaskUsd;
         if (mult >= 1.05) {
           ratioNote = `<strong>${mult.toFixed(1)}×</strong> the usage of ${compareTo.modelLabel} (${compareTo.planName.replace(' (9/14+)', '')})`;
         } else {
-          ratioNote = `Coding Index ${item.codingIndex.toFixed(1)} · ${fmtCostPerTask(item.effectiveSubCostPerTaskUsd)}/task`;
+          ratioNote = `${bm.shortLabel} ${item.effectiveScore.toFixed(1)} · ${fmtCostPerTask(item.effectiveSubCostPerTaskUsd)}/task`;
         }
       }
       return `
@@ -498,7 +536,7 @@ function renderPicks(entries) {
           </div>
           <div class="pick-note">${ratioNote}</div>
           <div class="pick-substats">
-            <span>CI ${item.codingIndex.toFixed(1)}</span>
+            <span>${bm.shortLabel} ${item.effectiveScore.toFixed(1)}</span>
             <span>·</span>
             <span>${fmtCostPerTask(item.effectiveSubCostPerTaskUsd)}/task</span>
             <span>·</span>
@@ -567,11 +605,11 @@ function renderTable(entries) {
             ${e.isFrontier ? '<span class="frontier-star">Frontier</span>' : ''}
           </td>
           <td class="num">${fmtUsd(e.effectiveMonthlyFeeUsd)}/mo${annualHint}</td>
-          <td class="num">${fmtTokens(e.monthlyTokensM)} tok<span class="sub-val">~$${Math.round(e.monthlyApiValueUsd).toLocaleString()} API</span></td>
+          <td class="num">${fmtTokens(e.effectiveMonthlyTokensM)} tok<span class="sub-val">~$${Math.round(e.effectiveMonthlyApiValueUsd).toLocaleString()} API</span></td>
           <td class="num">${fmtPricePerMtok(e.effectiveRealUsdPerMtok)}<span class="sub-val">API ${fmtPricePerMtok(e.apiBlendedUsdPerMtok)}</span></td>
           <td class="num">${fmtCostPerTask(e.effectiveSubCostPerTaskUsd)}<span class="sub-val">API ${fmtCostPerTask(e.aaApiCostPerTaskUsd)}</span></td>
           <td class="num"><strong>${e.relativeCost.toFixed(2)}×</strong></td>
-          <td class="num"><strong>${e.codingIndex.toFixed(2)}</strong><span class="sub-val">FC ${e.components.frontierCode} · TB ${e.components.terminal}</span></td>
+          <td class="num"><strong>${e.effectiveScore.toFixed(2)}</strong><span class="sub-val">Coding ${e.codingIndex.toFixed(1)} · Intel ${e.intelligenceIndex.toFixed(1)}</span></td>
           <td>
             <span class="badge ${badgeClass}" title="${escTitle}">
               ${e.status} <span class="conf-tag">(${e.confidence})</span>
@@ -632,21 +670,16 @@ function applyPreset(preset) {
 }
 
 function updateAll() {
+  const bm = BENCHMARKS[state.benchmark];
+  document.getElementById('indexLegend').innerHTML = bm.legendHtml;
+  document.getElementById('scoreColHeader').textContent = bm.shortLabel;
   const entries = getActiveEntries();
   renderChart(entries);
   renderPicks(entries);
   renderTable(entries);
 }
 
-function renderValidationNotes() {
-  const list = document.getElementById('validationList');
-  list.innerHTML = state.data.meta.validationNotes
-    .map((n) => {
-      const cls = n.status === 'match' ? 'val-match' : n.status === 'verified' ? 'val-verified' : 'val-diff';
-      const label = n.status === 'match' ? 'Match' : n.status === 'verified' ? 'Verified' : 'Difference';
-      return `<li><span class="val-tag ${cls}">${label}</span><strong>${n.topic}:</strong> ${n.detail}</li>`;
-    })
-    .join('');
+function renderFooterMeta() {
   document.getElementById('generatedAt').textContent = `Snapshot generated ${state.data.meta.generatedAt}`;
 }
 
@@ -655,6 +688,16 @@ function bindEvents() {
     const btn = ev.target.closest('[data-preset]');
     if (!btn) return;
     applyPreset(btn.dataset.preset);
+  });
+
+  document.getElementById('benchmarkSelect').addEventListener('change', (ev) => {
+    state.benchmark = ev.target.value;
+    updateAll();
+  });
+
+  document.getElementById('claude2xCheck').addEventListener('change', (ev) => {
+    state.claude2x = ev.target.checked;
+    updateAll();
   });
 
   document.getElementById('modeToggle').addEventListener('click', (ev) => {
@@ -762,7 +805,7 @@ function bindEvents() {
         state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
       } else {
         state.sortKey = k;
-        state.sortDir = k === 'codingIndex' || k === 'monthlyTokensM' ? 'desc' : 'asc';
+        state.sortDir = k === 'effectiveScore' || k === 'monthlyTokensM' ? 'desc' : 'asc';
       }
       renderTable(getActiveEntries());
     });
@@ -772,9 +815,9 @@ function bindEvents() {
 async function init() {
   const res = await fetch('data.json');
   state.data = await res.json();
-  renderValidationNotes();
+  renderFooterMeta();
   bindEvents();
-  applyPreset('under20');
+  applyPreset('all8');
 }
 
 init().catch((err) => {
